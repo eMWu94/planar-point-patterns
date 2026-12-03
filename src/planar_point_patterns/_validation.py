@@ -1,0 +1,88 @@
+"""Shared validation for generators and point-pattern results."""
+
+from math import isfinite
+from typing import TypeAlias
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from shapely import (
+    get_coordinate_dimension,
+    get_coordinates,
+    is_valid_reason,
+)
+from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry.base import BaseGeometry
+
+SupportedWindow: TypeAlias = Polygon | MultiPolygon
+
+
+def validate_window(window: BaseGeometry) -> SupportedWindow:
+    """Validate a planar observation window.
+
+    Require a nonempty Shapely ``Polygon`` or ``MultiPolygon`` with finite
+    two-dimensional vertices, valid topology, and finite, positive area.
+
+    Parameters
+    ----------
+    window : BaseGeometry
+        Shapely geometry defining the area in which the points are observed
+        or simulated.
+
+    Returns
+    -------
+    Polygon or MultiPolygon
+        The original window geometry after validation.
+    """
+    if not isinstance(window, (Polygon, MultiPolygon)):
+        raise TypeError("window must be a Shapely Polygon or MultiPolygon")
+    if window.is_empty:
+        raise ValueError("window must not be empty")
+    if get_coordinate_dimension(window) != 2:
+        raise ValueError("window must have two-dimensional coordinates")
+    if not np.isfinite(get_coordinates(window)).all():
+        raise ValueError("window coordinates must be finite")
+    if not window.is_valid:
+        raise ValueError(f"window must be valid: {is_valid_reason(window)}")
+
+    area = window.area
+    if not isfinite(area) or area <= 0:
+        raise ValueError("window must have finite, positive area")
+    return window
+
+
+def validate_coordinates(coordinates: ArrayLike) -> NDArray[np.float64]:
+    """Validate and normalize planar point coordinates.
+
+    Require an array of shape ``(n, 2)`` with a signed integer, unsigned
+    integer, or floating-point dtype. Reject masked values and require all
+    coordinates to be finite after conversion to ``float64``. Shape
+    ``(0, 2)`` is valid for an empty pattern.
+
+    Parameters
+    ----------
+    coordinates : ArrayLike
+        Point locations supplied as a NumPy array or a sequence of x/y pairs,
+        for example ``[(1.0, 2.0), (3.0, 4.0)]``. Each row represents one point.
+
+    Returns
+    -------
+    numpy.ndarray
+        A ``float64`` array of shape ``(n, 2)``. The returned array may share
+        memory with the input.
+    """
+    if np.ma.is_masked(coordinates):
+        raise ValueError("coordinates must not contain masked values")
+    try:
+        array = np.asarray(coordinates)
+    except ValueError as error:
+        raise ValueError("coordinates must have shape (n, 2)") from error
+
+    if array.ndim != 2 or array.shape[1] != 2:
+        raise ValueError("coordinates must have shape (n, 2)")
+    if array.dtype.kind not in {"i", "u", "f"}:
+        raise TypeError("coordinates must be real integers or floating-point values")
+    with np.errstate(over="ignore"):
+        array = array.astype(np.float64, copy=False)
+    if not np.isfinite(array).all():
+        raise ValueError("coordinates must be finite in float64")
+    return array
