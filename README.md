@@ -70,14 +70,15 @@ and implementation decisions.
 ✓ Complete · ↻ In progress · ☐ Planned
 
 - ✓ Set up the repository.
-- ☐ Set up the package structure and define a common `PointPattern` class.
-  Support Shapely `Polygon` and `MultiPolygon` study windows, coordinate reference
-  system metadata, and reproducible sampling with a seed or NumPy `Generator`.
-- ☐ Implement and validate the first generators for fixed-count uniform
-  (binomial), homogeneous Poisson, and inhomogeneous Poisson processes.
-- ☐ Use the first group of generators to verify NumPy coordinate output
-  and Shapely study-window handling, and to develop and test direct
-  integration with GeoPandas and PySAL.
+- ↻ Introduce the common `PointPattern` class with NumPy coordinates, Shapely
+  `Polygon` and `MultiPolygon` study windows, point containment checks, and
+  optional coordinate reference system (CRS) validation. Add tests for each of
+  these behaviors.
+- ☐ Add and test direct exports from `PointPattern` to GeoPandas and PySAL.
+- ☐ Implement and test generators for fixed-count uniform (binomial),
+  homogeneous Poisson, and inhomogeneous Poisson processes. Verify that they
+  return valid `PointPattern` objects and support reproducible sampling with a
+  seed or NumPy `Generator`.
 - ☐ Add rectangular and triangular grid generators.
 - ☐ Add inhibitory processes, including simple sequential inhibition and
   Matérn type I and II hard-core processes.
