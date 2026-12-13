@@ -16,7 +16,7 @@ license-files = ["LICENSE"]
 
 dependencies = [
     "numpy",
-    "pyproj",
+    "pyproj>=3.7",
     "shapely>=2.0",
 ]
 

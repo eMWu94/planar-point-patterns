@@ -5,6 +5,8 @@ from typing import TypeAlias
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from pyproj import CRS
+from pyproj.exceptions import CRSError
 from shapely import (
     get_coordinate_dimension,
     get_coordinates,
@@ -14,6 +16,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
 SupportedWindow: TypeAlias = Polygon | MultiPolygon
+CRSInput: TypeAlias = CRS | str | int | np.integer | None
 
 
 def validate_window(window: BaseGeometry) -> SupportedWindow:
@@ -86,3 +89,61 @@ def validate_coordinates(coordinates: ArrayLike) -> NDArray[np.float64]:
     if not np.isfinite(array).all():
         raise ValueError("coordinates must be finite in float64")
     return array
+
+
+def validate_crs(crs: CRSInput = None) -> CRS | None:
+    """
+    Validate and normalize a coordinate reference system.
+
+    Parameters
+    ----------
+    crs : CRSInput, optional
+        Coordinate reference system specified as a pyproj CRS object,
+        a string, an integer EPSG code, or None.
+
+    Returns
+    -------
+    pyproj.CRS or None
+        Normalized two-dimensional Cartesian coordinate reference
+        system, or None if no CRS is specified.
+
+    Raises
+    ------
+    TypeError
+        If crs has an unsupported input type.
+    ValueError
+        If crs is invalid or does not represent a supported
+        two-dimensional Cartesian coordinate reference system.
+    """
+    if crs is None:
+        return None
+
+    if isinstance(crs, (bool, np.bool_)):
+        raise TypeError("crs must not be a boolean.")
+
+    if not isinstance(crs, (CRS, str, int, np.integer)):
+        raise TypeError("crs must be None, a string, an integer, or a pyproj CRS.")
+
+    if isinstance(crs, np.integer):
+        crs = int(crs)
+
+    try:
+        normalized = CRS.from_user_input(crs)
+    except CRSError as exc:
+        raise ValueError("Invalid coordinate reference system.") from exc
+
+    if not (normalized.is_projected or normalized.is_engineering):
+        raise ValueError(
+            "crs must be a projected or engineering coordinate reference system."
+        )
+
+    coordinate_system = normalized.coordinate_system
+
+    if (
+        coordinate_system is None
+        or coordinate_system.name.lower() != "cartesian"
+        or len(normalized.axis_info) != 2
+    ):
+        raise ValueError("crs must have a two-dimensional Cartesian coordinate system.")
+
+    return normalized

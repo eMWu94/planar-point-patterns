@@ -1,79 +1,113 @@
-"""The common result of a planar point pattern generator."""
+"""Common data container for planar point patterns."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from pyproj import CRS
 from shapely.geometry.base import BaseGeometry
 
-from ._validation import SupportedWindow, validate_coordinates, validate_window
+from ._validation import (
+    CRSInput,
+    SupportedWindow,
+    validate_coordinates,
+    validate_crs,
+    validate_window,
+)
 
 
+# Use a frozen dataclass to prevent attribute reassignment.
+# Disable generated equality to preserve identity-based equality.
 @dataclass(frozen=True, eq=False)
 class PointPattern:
-    """Store planar point coordinates and their observation window.
-
-    The constructor validates the coordinates and window, then stores an
-    independent snapshot of the coordinates.
+    """
+    Representation of a planar point pattern within an observation window.
 
     Parameters
     ----------
-    coordinates : ArrayLike
-        Point locations as x/y pairs with shape ``(n, 2)``. Use an array
-        of shape ``(0, 2)`` for an empty pattern.
-    window : BaseGeometry
-        Shapely ``Polygon`` or ``MultiPolygon`` defining the observation area.
+    coordinates : array-like
+        Point coordinates of shape (n, 2).
+    window : Polygon or MultiPolygon
+        Planar observation window.
+    crs : CRSInput, optional
+        Coordinate reference system shared by the point coordinates
+        and observation window. If None, the coordinates are treated
+        as belonging to an unspecified Cartesian coordinate system.
 
     Attributes
     ----------
     coordinates : numpy.ndarray
-        Read-only ``float64`` array with one x/y pair per row.
+        Read-only Float64 array of shape (n, 2).
     window : Polygon or MultiPolygon
-        The validated observation window.
+        Planar observation window.
+    crs : pyproj.CRS or None
+        Coordinate reference system of the point pattern.
     n_points : int
         Number of points in the pattern.
+
+    Notes
+    -----
+    Coordinates are stored independently of the input array in an
+    immutable byte representation. PointPattern instances use
+    identity-based equality.
     """
 
     _coordinate_data: bytes = field(repr=False)
     window: SupportedWindow
+    crs: CRS | None
 
-    def __init__(self, coordinates: ArrayLike, window: BaseGeometry) -> None:
-        """Validate the inputs and initialize the pattern."""
-        self._initialize(coordinates, validate_window(window))
+    def __init__(
+        self,
+        coordinates: ArrayLike,
+        window: BaseGeometry,
+        *,
+        crs: CRSInput = None,
+    ) -> None:
+        """Initialize a point pattern from user-provided data."""
+        window = validate_window(window)
+
+        self._initialize(coordinates, window, crs=crs)
 
     @classmethod
-    def _from_validated(cls, coordinates: ArrayLike, window: SupportedWindow) -> Self:
-        """Construct a pattern from a window that has already been validated.
-
-        Validate the coordinates before storing them.
-
-        Parameters
-        ----------
-        coordinates : ArrayLike
-            Point locations as x/y pairs with shape ``(n, 2)``.
-        window : Polygon or MultiPolygon
-            Observation window previously checked by ``validate_window()``.
-
-        Returns
-        -------
-        PointPattern
-            A new pattern with an independent, read-only coordinate snapshot.
+    def _from_validated(
+        cls,
+        coordinates: ArrayLike,
+        window: SupportedWindow,
+        *,
+        crs: CRSInput = None,
+    ) -> Self:
         """
-        pattern = object.__new__(cls)
-        pattern._initialize(coordinates, window)
+        Construct a point pattern using an already validated window.
+
+        Coordinates and coordinate reference system are still validated.
+        """
+        pattern = cls.__new__(cls)
+
+        pattern._initialize(coordinates, window, crs=crs)
+
         return pattern
 
-    def _initialize(self, coordinates: ArrayLike, window: SupportedWindow) -> None:
-        """Validate the coordinates and store the data on a new instance."""
-        points = validate_coordinates(coordinates)
+    def _initialize(
+        self,
+        coordinates: ArrayLike,
+        window: SupportedWindow,
+        *,
+        crs: CRSInput = None,
+    ) -> None:
+        """Validate and store the internal point-pattern data."""
+        coordinates = validate_coordinates(coordinates)
+        crs = validate_crs(crs)
 
-        object.__setattr__(self, "_coordinate_data", points.tobytes())
+        object.__setattr__(self, "_coordinate_data", coordinates.tobytes())
         object.__setattr__(self, "window", window)
+        object.__setattr__(self, "crs", crs)
 
     @property
     def coordinates(self) -> NDArray[np.float64]:
-        """Return a read-only float64 view with shape (n, 2)."""
+        """Return the point coordinates as a read-only NumPy array."""
         return np.frombuffer(self._coordinate_data, dtype=np.float64).reshape(-1, 2)
 
     @property
@@ -85,19 +119,26 @@ class PointPattern:
         """Return the number of points in the pattern."""
         return self.n_points
 
-    def to_numpy(self, *, copy: bool = False) -> NDArray[np.float64]:
-        """Return the point coordinates as a NumPy array.
+    def to_numpy(
+        self,
+        *,
+        copy: bool = False,
+    ) -> NDArray[np.float64]:
+        """
+        Return point coordinates as a NumPy array.
 
         Parameters
         ----------
-        copy : bool, default=False
-            If ``True``, return an independent, writable copy.
+        copy : bool, default False
+            If True, return an independent, writable copy.
+            Otherwise, return a read-only array.
 
         Returns
         -------
         numpy.ndarray
-            A ``float64`` array of shape ``(n, 2)``. With ``copy=False``,
-            the result is a read-only view.
+            Float64 array of shape (n, 2).
         """
-        coordinates = self.coordinates
-        return coordinates.copy() if copy else coordinates
+        if copy:
+            return self.coordinates.copy()
+
+        return self.coordinates
