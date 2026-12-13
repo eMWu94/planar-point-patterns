@@ -70,11 +70,11 @@ and implementation decisions.
 ✓ Complete · ↻ In progress · ☐ Planned
 
 - ✓ Set up the repository.
-- ↻ Introduce the common `PointPattern` class with NumPy coordinates, Shapely
+- ✓ Introduce the common `PointPattern` class with NumPy coordinates, Shapely
   `Polygon` and `MultiPolygon` study windows, point containment checks, and
   optional coordinate reference system (CRS) validation. Add tests for each of
   these behaviors.
-- ☐ Add and test direct exports from `PointPattern` to GeoPandas and PySAL.
+- ✓ Add and test direct exports from `PointPattern` to GeoPandas and PySAL.
 - ☐ Implement and test generators for fixed-count uniform (binomial),
   homogeneous Poisson, and inhomogeneous Poisson processes. Verify that they
   return valid `PointPattern` objects and support reproducible sampling with a

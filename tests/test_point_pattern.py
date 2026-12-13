@@ -1,11 +1,13 @@
-"""Tests for PointPattern and its input validation."""
+"""Tests for PointPattern, input validation and exports."""
 
 from dataclasses import FrozenInstanceError
 
+import geopandas as gpd
 import numpy as np
+import pointpats
 import pytest
 from pyproj import CRS
-from shapely.geometry import MultiPolygon, Polygon, box
+from shapely.geometry import MultiPolygon, Point, Polygon, box
 
 from planar_point_patterns import PointPattern, point_pattern
 
@@ -28,6 +30,17 @@ def projected_data():
     )
 
     return coordinates, window
+
+
+@pytest.fixture
+def export_pattern(projected_data):
+    """Provide a projected point pattern for export tests."""
+    coordinates, window = projected_data
+
+    return PointPattern(coordinates, window, crs=2180)
+
+
+# PointPattern construction and validation
 
 
 def test_pattern_owns_independent_read_only_coordinates(projected_data):
@@ -168,6 +181,9 @@ def test_from_validated_reuses_window_and_checks_coordinates(
         PointPattern._from_validated([500_200.0, 500_300.0], window)
 
 
+# Coordinate reference system
+
+
 def test_pattern_without_crs(projected_data):
     """Verify that a point pattern can be created without a CRS."""
     coordinates, window = projected_data
@@ -290,3 +306,274 @@ def test_from_validated_rejects_geographic_crs(projected_data):
             window,
             crs=4326,
         )
+
+
+# GeoPandas export
+
+
+def test_to_geodataframe_type_and_coordinates(export_pattern):
+    """Verify the exported type, point count and coordinates."""
+    result = export_pattern.to_geodataframe()
+
+    assert isinstance(result, gpd.GeoDataFrame)
+    assert len(result) == export_pattern.n_points
+    assert result.columns.tolist() == ["geometry"]
+    assert result.geom_type.eq("Point").all()
+
+    coordinates = np.column_stack((result.geometry.x, result.geometry.y))
+
+    np.testing.assert_array_equal(coordinates, export_pattern.coordinates)
+
+
+def test_to_geodataframe_preserves_crs(export_pattern):
+    """Verify that the coordinate reference system is preserved."""
+    result = export_pattern.to_geodataframe()
+
+    assert result.crs == export_pattern.crs
+
+
+def test_to_geodataframe_without_crs(projected_data):
+    """Allow exporting a point pattern without a defined CRS."""
+    coordinates, window = projected_data
+    pattern = PointPattern(coordinates, window)
+
+    result = pattern.to_geodataframe()
+
+    assert result.crs is None
+
+
+def test_to_geodataframe_empty_pattern(export_pattern):
+    """Preserve the geometry column and CRS for an empty pattern."""
+    pattern = PointPattern(
+        np.empty((0, 2)),
+        export_pattern.window,
+        crs=export_pattern.crs,
+    )
+
+    result = pattern.to_geodataframe()
+
+    assert isinstance(result, gpd.GeoDataFrame)
+    assert result.empty
+    assert result.columns.tolist() == ["geometry"]
+    assert result.crs == pattern.crs
+
+
+def test_to_geodataframe_is_independent(export_pattern):
+    """Verify that modifying the export leaves the source unchanged."""
+    coordinates = export_pattern.to_numpy(copy=True)
+
+    result = export_pattern.to_geodataframe()
+    result.loc[0, "geometry"] = Point(500_400.0, 500_500.0)
+
+    assert result.loc[0, "geometry"] == Point(500_400.0, 500_500.0)
+    np.testing.assert_array_equal(export_pattern.coordinates, coordinates)
+
+
+# PySAL export
+
+
+def test_to_pointpats_type_and_coordinates(export_pattern):
+    """Verify the exported type, point count and coordinates."""
+    result = export_pattern.to_pointpats()
+
+    assert isinstance(result, pointpats.PointPattern)
+    assert result.n == export_pattern.n_points
+
+    np.testing.assert_array_equal(
+        result.points.to_numpy(),
+        export_pattern.coordinates,
+    )
+
+
+def test_to_pointpats_preserves_window(export_pattern):
+    """Preserve the observation window instead of the point bounding box."""
+    result = export_pattern.to_pointpats()
+
+    assert isinstance(result.window, pointpats.Window)
+    assert result.window.area == pytest.approx(export_pattern.window.area)
+
+    np.testing.assert_allclose(
+        result.window.bbox,
+        export_pattern.window.bounds,
+    )
+
+    assert result.lambda_window == pytest.approx(
+        export_pattern.n_points / export_pattern.window.area
+    )
+
+
+def test_to_pointpats_multipart_window():
+    """Preserve disjoint polygon components of the observation window."""
+    window = MultiPolygon(
+        [
+            box(500_000.0, 500_000.0, 501_000.0, 501_000.0),
+            box(502_000.0, 502_000.0, 503_000.0, 503_000.0),
+        ]
+    )
+
+    coordinates = np.array(
+        [
+            [500_200.0, 500_300.0],
+            [502_700.0, 502_800.0],
+        ]
+    )
+
+    pattern = PointPattern(coordinates, window, crs=2180)
+
+    result = pattern.to_pointpats()
+
+    assert len(result.window.parts) == 2
+    assert result.window.area == pytest.approx(window.area)
+    assert result.window.contains_point((500_200.0, 500_300.0))
+    assert result.window.contains_point((502_700.0, 502_800.0))
+    assert not result.window.contains_point((501_500.0, 501_500.0))
+
+
+def test_to_pointpats_window_with_hole():
+    """Preserve an interior hole in the observation window."""
+    exterior = box(
+        500_000.0,
+        500_000.0,
+        501_000.0,
+        501_000.0,
+    )
+
+    hole = box(
+        500_400.0,
+        500_400.0,
+        500_600.0,
+        500_600.0,
+    )
+
+    window = Polygon(
+        exterior.exterior.coords,
+        holes=[hole.exterior.coords],
+    )
+
+    pattern = PointPattern(
+        [[500_200.0, 500_300.0]],
+        window,
+        crs=2180,
+    )
+
+    result = pattern.to_pointpats()
+
+    assert len(result.window.holes) == 1
+    assert result.window.area == pytest.approx(window.area)
+    assert result.window.contains_point((500_200.0, 500_300.0))
+    assert not result.window.contains_point((500_500.0, 500_500.0))
+
+
+def test_to_pointpats_multipart_window_with_hole():
+    """Preserve disjoint polygon components and their excluded areas."""
+    exterior = box(
+        500_000.0,
+        500_000.0,
+        501_000.0,
+        501_000.0,
+    )
+
+    hole = box(
+        500_400.0,
+        500_400.0,
+        500_600.0,
+        500_600.0,
+    )
+
+    polygon = Polygon(
+        exterior.exterior.coords,
+        holes=[hole.exterior.coords],
+    )
+
+    window = MultiPolygon(
+        [
+            box(502_000.0, 502_000.0, 503_000.0, 503_000.0),
+            polygon,
+        ]
+    )
+
+    coordinates = np.array(
+        [
+            [500_200.0, 500_300.0],
+            [502_700.0, 502_800.0],
+        ]
+    )
+
+    pattern = PointPattern(coordinates, window, crs=2180)
+
+    result = pattern.to_pointpats()
+
+    assert len(result.window.parts) == 2
+    assert len(result.window.holes) == 1
+    assert result.window.area == pytest.approx(window.area)
+    assert result.window.contains_point((500_200.0, 500_300.0))
+    assert result.window.contains_point((502_700.0, 502_800.0))
+    assert not result.window.contains_point((500_500.0, 500_500.0))
+    assert not result.window.contains_point((501_500.0, 501_500.0))
+
+
+def test_to_pointpats_rejects_island_inside_hole():
+    """Reject windows whose nested components PySAL cannot represent."""
+    exterior = box(
+        500_000.0,
+        500_000.0,
+        501_000.0,
+        501_000.0,
+    )
+
+    hole = box(
+        500_200.0,
+        500_200.0,
+        500_800.0,
+        500_800.0,
+    )
+
+    island = box(
+        500_400.0,
+        500_400.0,
+        500_600.0,
+        500_600.0,
+    )
+
+    polygon = Polygon(
+        exterior.exterior.coords,
+        holes=[hole.exterior.coords],
+    )
+
+    window = MultiPolygon([polygon, island])
+
+    pattern = PointPattern(
+        [[500_500.0, 500_500.0]],
+        window,
+        crs=2180,
+    )
+
+    with pytest.raises(ValueError, match="within holes"):
+        pattern.to_pointpats()
+
+
+def test_to_pointpats_empty_pattern(export_pattern):
+    """Preserve an empty point pattern and its observation window."""
+    pattern = PointPattern(
+        np.empty((0, 2)),
+        export_pattern.window,
+        crs=export_pattern.crs,
+    )
+
+    result = pattern.to_pointpats()
+
+    assert isinstance(result, pointpats.PointPattern)
+    assert result.n == 0
+    assert result.points.shape == (0, 2)
+    assert result.window.area == pytest.approx(export_pattern.window.area)
+
+
+def test_to_pointpats_is_independent(export_pattern):
+    """Verify that modifying the export leaves the source unchanged."""
+    coordinates = export_pattern.to_numpy(copy=True)
+
+    result = export_pattern.to_pointpats()
+    result.points.iloc[0, 0] = 500_400.0
+
+    assert result.points.iloc[0, 0] == 500_400.0
+    np.testing.assert_array_equal(export_pattern.coordinates, coordinates)

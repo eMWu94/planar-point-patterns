@@ -5,9 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Self
 
+import geopandas as gpd
 import numpy as np
+import pointpats
 from numpy.typing import ArrayLike, NDArray
 from pyproj import CRS
+from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from ._validation import (
@@ -142,3 +145,81 @@ class PointPattern:
             return self.coordinates.copy()
 
         return self.coordinates
+
+    def to_geodataframe(self) -> gpd.GeoDataFrame:
+        """
+        Export the point pattern to a GeoPandas GeoDataFrame.
+
+        Returns
+        -------
+        geopandas.GeoDataFrame
+            GeoDataFrame containing point geometries and the coordinate
+            reference system of the point pattern.
+
+        Notes
+        -----
+        The observation window is not included in the exported object.
+        """
+        coordinates = self.coordinates
+
+        return gpd.GeoDataFrame(
+            geometry=gpd.points_from_xy(
+                coordinates[:, 0],
+                coordinates[:, 1],
+            ),
+            crs=self.crs,
+        )
+
+    def to_pointpats(self) -> pointpats.PointPattern:
+        """
+        Export the point pattern to a PySAL PointPattern.
+
+        Returns
+        -------
+        pointpats.PointPattern
+            Point pattern containing independent point coordinates
+            and the observation window.
+
+        Raises
+        ------
+        ValueError
+            If the observation window contains polygon components
+            located within holes of other components.
+
+        Notes
+        -----
+        The coordinate reference system is not retained because
+        pointpats.PointPattern does not provide native CRS support.
+        """
+        if isinstance(self.window, MultiPolygon):
+            polygons = list(self.window.geoms)
+        else:
+            polygons = [self.window]
+
+        parts = []
+        holes = []
+
+        for polygon in polygons:
+            parts.append(list(polygon.exterior.coords))
+
+            for interior in polygon.interiors:
+                hole = Polygon(interior)
+
+                if any(
+                    hole.intersection(other).area > 0
+                    for other in polygons
+                    if other is not polygon
+                ):
+                    raise ValueError(
+                        "PySAL export does not support polygon components "
+                        "located within holes of other components."
+                    )
+
+                holes.append(list(interior.coords))
+
+        window = pointpats.Window(parts=parts, holes=holes)
+
+        return pointpats.PointPattern(
+            self.to_numpy(copy=True),
+            window=window,
+        )
