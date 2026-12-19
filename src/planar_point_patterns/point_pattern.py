@@ -70,40 +70,37 @@ class PointPattern:
         crs: CRSInput = None,
     ) -> None:
         """Initialize a point pattern from user-provided data."""
-        window = validate_window(window)
+        validated_crs = validate_crs(crs)
+        validated_window = validate_window(window)
+        validated_coordinates = validate_coordinates(coordinates)
 
-        self._initialize(coordinates, window, crs=crs)
+        self._initialize(
+            validated_coordinates,
+            validated_window,
+            crs=validated_crs,
+        )
 
     @classmethod
     def _from_validated(
         cls,
-        coordinates: ArrayLike,
+        coordinates: NDArray[np.float64],
         window: SupportedWindow,
         *,
-        crs: CRSInput = None,
+        crs: CRS | None = None,
     ) -> Self:
-        """
-        Construct a point pattern using an already validated window.
-
-        Coordinates and coordinate reference system are still validated.
-        """
+        """Construct a point pattern from fully validated inputs."""
         pattern = cls.__new__(cls)
-
         pattern._initialize(coordinates, window, crs=crs)
-
         return pattern
 
     def _initialize(
         self,
-        coordinates: ArrayLike,
+        coordinates: NDArray[np.float64],
         window: SupportedWindow,
         *,
-        crs: CRSInput = None,
+        crs: CRS | None,
     ) -> None:
-        """Validate and store the internal point-pattern data."""
-        coordinates = validate_coordinates(coordinates)
-        crs = validate_crs(crs)
-
+        """Store the validated point-pattern data."""
         object.__setattr__(self, "_coordinate_data", coordinates.tobytes())
         object.__setattr__(self, "window", window)
         object.__setattr__(self, "crs", crs)

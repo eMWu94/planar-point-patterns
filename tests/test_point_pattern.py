@@ -64,6 +64,18 @@ def test_pattern_owns_independent_read_only_coordinates(projected_data):
         pattern.coordinates.setflags(write=True)
 
 
+def test_to_numpy_returns_read_only_view(projected_data):
+    """Return a read-only view by default when exporting to NumPy."""
+    coordinates, window = projected_data
+    pattern = PointPattern(coordinates, window)
+
+    result = pattern.to_numpy()
+
+    np.testing.assert_array_equal(result, coordinates)
+    assert np.shares_memory(result, pattern.coordinates)
+    assert not result.flags.writeable
+
+
 def test_window_cannot_be_reassigned(projected_data):
     """Verify that assigning a new window raises FrozenInstanceError."""
     coordinates, window = projected_data
@@ -160,25 +172,24 @@ def test_constructor_validates_window(projected_data):
         PointPattern(coordinates, Polygon())
 
 
-def test_from_validated_reuses_window_and_checks_coordinates(
-    projected_data, monkeypatch
-):
-    """Reuse the validated window while still rejecting invalid coordinates."""
+def test_from_validated_skips_input_validation(projected_data, monkeypatch):
+    """Store validated coordinates, window, and CRS without validating again."""
     coordinates, window = projected_data
-    window = PointPattern(coordinates, window).window
+    crs = CRS.from_epsg(2180)
 
     def repeat_validation(*args, **kwargs):
-        pytest.fail("The window has already been validated")
+        pytest.fail("PointPattern inputs have already been validated")
 
+    monkeypatch.setattr(point_pattern, "validate_coordinates", repeat_validation)
     monkeypatch.setattr(point_pattern, "validate_window", repeat_validation)
-    pattern = PointPattern._from_validated(coordinates, window)
+    monkeypatch.setattr(point_pattern, "validate_crs", repeat_validation)
+
+    pattern = PointPattern._from_validated(coordinates, window, crs=crs)
 
     assert pattern.window is window
+    assert pattern.crs is crs
     assert not pattern.coordinates.flags.writeable
     np.testing.assert_array_equal(pattern.coordinates, coordinates)
-
-    with pytest.raises(ValueError, match="shape"):
-        PointPattern._from_validated([500_200.0, 500_300.0], window)
 
 
 # Coordinate reference system
@@ -278,34 +289,6 @@ def test_pattern_invalid_crs_type(projected_data, crs):
 
     with pytest.raises(TypeError):
         PointPattern(coordinates, window, crs=crs)
-
-
-def test_from_validated_with_crs(projected_data):
-    """Verify CRS normalization when using the internal constructor."""
-    coordinates, window = projected_data
-
-    pattern = PointPattern._from_validated(
-        coordinates,
-        window,
-        crs=2180,
-    )
-
-    assert isinstance(pattern.crs, CRS)
-    assert pattern.crs == CRS.from_epsg(2180)
-    assert pattern.window is window
-    np.testing.assert_array_equal(pattern.coordinates, coordinates)
-
-
-def test_from_validated_rejects_geographic_crs(projected_data):
-    """Verify that the internal constructor still validates the CRS."""
-    coordinates, window = projected_data
-
-    with pytest.raises(ValueError):
-        PointPattern._from_validated(
-            coordinates,
-            window,
-            crs=4326,
-        )
 
 
 # GeoPandas export

@@ -74,9 +74,27 @@ def test_validate_window_returns_original_geometry(window):
             ValueError,
             "two-dimensional",
         ),
+        pytest.param(
+            Polygon(
+                [
+                    (500_000, 500_000),
+                    (np.inf, 500_000),
+                    (501_000, 501_000),
+                ]
+            ),
+            ValueError,
+            "window coordinates must be finite",
+            id="nonfinite-vertex",
+        ),
+        pytest.param(
+            box(0.0, 0.0, 1e155, 1e155),
+            ValueError,
+            "window must have finite, positive area",
+            id="overflowing-area",
+        ),
     ],
 )
 def test_validate_window_rejects_invalid_input(window, error, message):
-    """Reject unsupported types and empty, invalid, or 3D polygonal windows."""
+    """Reject windows with unsupported types, invalid geometry, or nonfinite area."""
     with pytest.raises(error, match=message):
         validate_window(window)

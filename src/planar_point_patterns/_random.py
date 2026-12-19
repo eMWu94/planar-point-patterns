@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TypeAlias
-
 import numpy as np
 
-RNGInput: TypeAlias = int | np.integer | np.random.Generator | None
+type RNGInput = int | np.integer | np.random.Generator | None
 
 
 def normalize_rng(rng: RNGInput = None) -> np.random.Generator:

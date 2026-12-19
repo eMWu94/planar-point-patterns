@@ -75,10 +75,8 @@ and implementation decisions.
   optional coordinate reference system (CRS) validation. Add tests for each of
   these behaviors.
 - ✓ Add and test direct exports from `PointPattern` to GeoPandas and PySAL.
-- ☐ Implement and test generators for fixed-count uniform (binomial),
-  homogeneous Poisson, and inhomogeneous Poisson processes. Verify that they
-  return valid `PointPattern` objects and support reproducible sampling with a
-  seed or NumPy `Generator`.
+- ↻ Implement and test generators for fixed-count uniform (binomial),
+  homogeneous Poisson, and inhomogeneous Poisson processes.
 - ☐ Add rectangular and triangular grid generators.
 - ☐ Add inhibitory processes, including simple sequential inhibition and
   Matérn type I and II hard-core processes.

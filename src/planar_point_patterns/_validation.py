@@ -1,7 +1,6 @@
 """Shared validation for generators and point-pattern results."""
 
 from math import isfinite
-from typing import TypeAlias
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -15,8 +14,8 @@ from shapely import (
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
-SupportedWindow: TypeAlias = Polygon | MultiPolygon
-CRSInput: TypeAlias = CRS | str | int | np.integer | None
+type SupportedWindow = Polygon | MultiPolygon
+type CRSInput = CRS | str | int | np.integer | None
 
 
 def validate_window(window: BaseGeometry) -> SupportedWindow:
