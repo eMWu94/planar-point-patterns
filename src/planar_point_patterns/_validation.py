@@ -16,6 +16,25 @@ from shapely.geometry.base import BaseGeometry
 
 type SupportedWindow = Polygon | MultiPolygon
 type CRSInput = CRS | str | int | np.integer | None
+type RealScalar = float | int | np.floating | np.integer
+
+
+def validate_nonnegative_real(value: RealScalar, *, name: str) -> float:
+    """Normalize a finite, nonnegative real scalar to a Python float."""
+    if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(
+        value, (float, int, np.floating, np.integer)
+    ):
+        raise TypeError(f"{name} must be a real integer or floating-point value.")
+    if value < 0:
+        raise ValueError(f"{name} must be finite and nonnegative.")
+
+    try:
+        normalized = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be finite as a float.") from exc
+    if not isfinite(normalized):
+        raise ValueError(f"{name} must be finite and nonnegative.")
+    return normalized
 
 
 def validate_window(window: BaseGeometry) -> SupportedWindow:

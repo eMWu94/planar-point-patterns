@@ -9,7 +9,13 @@ from numpy.typing import NDArray
 from shapely.geometry import MultiPolygon, Polygon
 
 from ..._random import RNGInput, normalize_rng
-from ..._validation import CRSInput, validate_coordinates, validate_crs, validate_window
+from ..._validation import (
+    CRSInput,
+    validate_coordinates,
+    validate_crs,
+    validate_nonnegative_real,
+    validate_window,
+)
 from ...point_pattern import PointPattern
 from .._sampling_primitives import sample_uniform_window
 
@@ -62,20 +68,7 @@ def homogeneous_poisson(
         If an input is invalid, the expected count is nonfinite, or the
         expected count exceeds NumPy's supported Poisson range.
     """
-    if isinstance(intensity, (bool, np.bool_, np.timedelta64)) or not isinstance(
-        intensity, (float, int, np.floating, np.integer)
-    ):
-        raise TypeError("intensity must be a real integer or floating-point value.")
-
-    if intensity < 0:
-        raise ValueError("intensity must be finite and nonnegative.")
-
-    try:
-        rate = float(intensity)
-    except OverflowError as exc:
-        raise ValueError("intensity must be finite as a float.") from exc
-    if not isfinite(rate):
-        raise ValueError("intensity must be finite and nonnegative.")
+    rate = validate_nonnegative_real(intensity, name="intensity")
 
     validated_crs = validate_crs(crs)
     validated_window = validate_window(window)
