@@ -14,7 +14,7 @@ from ...point_pattern import PointPattern
 from .._sampling_primitives import sample_uniform_window
 
 
-def _poisson(
+def _homogeneous_poisson(
     window: Polygon | MultiPolygon,
     mean_count: float,
     rng: np.random.Generator,
@@ -24,7 +24,7 @@ def _poisson(
     return sample_uniform_window(window, n, rng)
 
 
-def poisson(
+def homogeneous_poisson(
     window: Polygon | MultiPolygon,
     intensity: float | int | np.floating | np.integer,
     *,
@@ -84,7 +84,7 @@ def poisson(
         raise ValueError("intensity * window.area must be finite.")
 
     generator = normalize_rng(rng)
-    coordinates = _poisson(validated_window, mean_count, generator)
+    coordinates = _homogeneous_poisson(validated_window, mean_count, generator)
     validated_coordinates = validate_coordinates(coordinates)
     return PointPattern._from_validated(
         validated_coordinates,
