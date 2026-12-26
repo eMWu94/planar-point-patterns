@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from shapely import contains_xy
+from shapely import intersects_xy
 from shapely.geometry import MultiPolygon, Polygon
 
 
@@ -52,7 +52,8 @@ def sample_uniform_window(
     Sample independent, uniformly distributed points within a window.
 
     Points are generated using rejection sampling within the
-    axis-aligned bounding box of the entire window.
+    axis-aligned bounding box of the entire window. Candidates on
+    exterior and hole boundaries are accepted.
 
     Parameters
     ----------
@@ -85,7 +86,7 @@ def sample_uniform_window(
 
         candidates = sample_uniform_rectangle(bounds, remaining, rng)
 
-        mask = contains_xy(
+        mask = intersects_xy(
             window,
             candidates[:, 0],
             candidates[:, 1],

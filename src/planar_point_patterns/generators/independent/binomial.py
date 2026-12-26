@@ -56,7 +56,7 @@ def binomial(
     Parameters
     ----------
     window : Polygon or MultiPolygon
-        Planar observation window.
+        Planar observation window, including its boundary.
     n : int
         Non-negative number of points to generate.
     crs : CRSInput, optional

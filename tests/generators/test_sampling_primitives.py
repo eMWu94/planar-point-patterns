@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
+from planar_point_patterns.generators import _sampling_primitives
 from planar_point_patterns.generators._sampling_primitives import (
     sample_uniform_rectangle,
     sample_uniform_window,
@@ -103,14 +104,14 @@ def test_sample_uniform_rectangle_distribution():
     ],
 )
 def test_sample_uniform_window_output(window):
-    """Verify that exactly n points are sampled inside different windows."""
+    """Verify that exactly n points are covered by different windows."""
     rng = np.random.default_rng(42)
 
     coordinates = sample_uniform_window(window, 1000, rng)
 
     assert coordinates.shape == (1000, 2)
     assert coordinates.dtype == np.float64
-    assert all(window.contains(Point(point)) for point in coordinates)
+    assert all(window.covers(Point(point)) for point in coordinates)
 
 
 def test_sample_uniform_window_single_point():
@@ -122,7 +123,48 @@ def test_sample_uniform_window_single_point():
 
     assert coordinates.shape == (1, 2)
     assert coordinates.dtype == np.float64
-    assert window.contains(Point(coordinates[0]))
+    assert window.covers(Point(coordinates[0]))
+
+
+def test_sample_uniform_window_accepts_narrow_rectangle_edges(monkeypatch):
+    """Fill a rectangle with adjacent float64 x bounds from one batch."""
+    min_x = 500_000.0
+    max_x = np.nextafter(min_x, np.inf)
+    window = box(min_x, 5_500_000, max_x, 5_501_000)
+    rng = np.random.default_rng(42)
+    candidates = sample_uniform_rectangle(window.bounds, 32, rng)
+    batches = iter((candidates,))
+    monkeypatch.setattr(
+        _sampling_primitives, "sample_uniform_rectangle", lambda *_: next(batches)
+    )
+
+    coordinates = sample_uniform_window(window, len(candidates), rng)
+
+    np.testing.assert_array_equal(coordinates, candidates)
+    boundary = window.boundary
+    assert all(boundary.covers(Point(point)) for point in coordinates)
+
+
+def test_sample_uniform_window_accepts_hole_boundary(monkeypatch):
+    """Keep shell and hole edges while rejecting exterior and hole interiors."""
+    shell = box(500_000, 5_500_000, 504_000, 5_504_000)
+    hole = box(501_000, 5_501_000, 503_000, 5_503_000)
+    polygon_with_hole = Polygon(shell.exterior.coords, [hole.exterior.coords])
+    second_component = box(506_000, 5_500_000, 507_000, 5_504_000)
+    window = MultiPolygon([polygon_with_hole, second_component])
+    boundary_points = np.array([[500_000, 5_502_000], [501_000, 5_502_000]])
+    rejected_points = np.array([[502_000, 5_502_000], [505_000, 5_502_000]])
+    interior_points = np.array([[500_500, 5_502_000], [506_500, 5_502_000]])
+    batches = iter((np.vstack((boundary_points, rejected_points)), interior_points))
+    monkeypatch.setattr(
+        _sampling_primitives, "sample_uniform_rectangle", lambda *_: next(batches)
+    )
+
+    coordinates = sample_uniform_window(window, 4, np.random.default_rng(42))
+
+    np.testing.assert_array_equal(
+        coordinates, np.vstack((boundary_points, interior_points))
+    )
 
 
 def test_sample_uniform_window_empty():

@@ -33,7 +33,7 @@ def test_binomial_output():
     assert len(pattern) == pattern.n_points == 100
     assert pattern.coordinates.shape == (100, 2)
     assert pattern.coordinates.dtype == np.float64
-    assert all(window.contains(Point(point)) for point in pattern.coordinates)
+    assert all(window.covers(Point(point)) for point in pattern.coordinates)
 
 
 def test_binomial_multipart_window():
@@ -49,7 +49,7 @@ def test_binomial_multipart_window():
 
     assert pattern.window is window
     assert len(pattern) == 100
-    assert all(window.contains(Point(point)) for point in pattern.coordinates)
+    assert all(window.covers(Point(point)) for point in pattern.coordinates)
 
 
 def test_binomial_empty():

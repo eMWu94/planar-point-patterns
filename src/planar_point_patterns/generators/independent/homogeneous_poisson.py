@@ -45,7 +45,7 @@ def homogeneous_poisson(
     Parameters
     ----------
     window : Polygon or MultiPolygon
-        Planar observation window.
+        Planar observation window, including its boundary.
     intensity : float or int
         Finite, nonnegative expected number of points per square coordinate
         unit. Zero produces an empty pattern.

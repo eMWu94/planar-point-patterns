@@ -80,7 +80,7 @@ def inhomogeneous_poisson(
     Parameters
     ----------
     window : Polygon or MultiPolygon
-        Planar observation window.
+        Planar observation window, including its boundary.
     intensity : callable
         Deterministic vectorized function ``intensity(x, y)``. It receives
         two read-only, one-dimensional coordinate arrays and returns one

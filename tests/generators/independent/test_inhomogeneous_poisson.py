@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from shapely import contains_xy
+from shapely import intersects_xy
 from shapely.geometry import MultiPolygon, Polygon, box
 
 from planar_point_patterns import PointPattern
@@ -46,9 +46,9 @@ def test_constant_intensity_matches_homogeneous_in_multipart_window():
     assert pattern.window is window
     assert pattern.crs.to_epsg() == 2180
     np.testing.assert_array_equal(pattern.coordinates, expected.coordinates)
-    assert contains_xy(window, pattern.coordinates).all()
-    assert contains_xy(shell, pattern.coordinates).any()
-    assert contains_xy(second_component, pattern.coordinates).any()
+    assert intersects_xy(window, pattern.coordinates).all()
+    assert intersects_xy(shell, pattern.coordinates).any()
+    assert intersects_xy(second_component, pattern.coordinates).any()
 
 
 def test_thinning_uses_location_specific_probabilities(window):

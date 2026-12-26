@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from shapely import contains_xy
+from shapely import intersects_xy
 from shapely.geometry import MultiPolygon, Polygon, box
 
 from planar_point_patterns import PointPattern
@@ -39,7 +39,7 @@ def test_homogeneous_poisson_multipart_window_with_hole():
     assert len(pattern) == pattern.n_points == expected_count
     assert pattern.coordinates.shape == (expected_count, 2)
     assert pattern.coordinates.dtype == np.float64
-    assert contains_xy(window, pattern.coordinates).all()
+    assert intersects_xy(window, pattern.coordinates).all()
 
 
 @pytest.mark.parametrize("intensity", [0, np.int32(0), np.uint64(0), 0.0, 1e-8])
