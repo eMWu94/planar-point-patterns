@@ -17,6 +17,7 @@ from ._validation import (
     CRSInput,
     SupportedWindow,
     validate_coordinates,
+    validate_coordinates_in_window,
     validate_crs,
     validate_window,
 )
@@ -32,7 +33,8 @@ class PointPattern:
     Parameters
     ----------
     coordinates : array-like
-        Point coordinates of shape (n, 2).
+        Point coordinates of shape (n, 2). Each point must lie in the
+        window or on its exterior or hole boundaries.
     window : Polygon or MultiPolygon
         Planar observation window.
     crs : CRSInput, optional
@@ -73,6 +75,7 @@ class PointPattern:
         validated_crs = validate_crs(crs)
         validated_window = validate_window(window)
         validated_coordinates = validate_coordinates(coordinates)
+        validate_coordinates_in_window(validated_coordinates, validated_window)
 
         self._initialize(
             validated_coordinates,

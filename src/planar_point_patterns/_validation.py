@@ -9,6 +9,7 @@ from pyproj.exceptions import CRSError
 from shapely import (
     get_coordinate_dimension,
     get_coordinates,
+    intersects_xy,
     is_valid_reason,
 )
 from shapely.geometry import MultiPolygon, Polygon
@@ -107,6 +108,24 @@ def validate_coordinates(coordinates: ArrayLike) -> NDArray[np.float64]:
     if not np.isfinite(array).all():
         raise ValueError("coordinates must be finite in float64")
     return array
+
+
+def validate_coordinates_in_window(
+    coordinates: NDArray[np.float64],
+    window: SupportedWindow,
+) -> None:
+    """Check that prevalidated coordinates are covered by a validated window.
+
+    Exterior and hole boundaries are included.
+
+    Raises
+    ------
+    ValueError
+        If any point is outside the window or strictly inside a hole.
+    """
+    covered = intersects_xy(window, coordinates[:, 0], coordinates[:, 1])
+    if not covered.all():
+        raise ValueError("All points must lie within or on the boundary of the window.")
 
 
 def validate_crs(crs: CRSInput = None) -> CRS | None:

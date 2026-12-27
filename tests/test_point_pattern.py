@@ -40,6 +40,16 @@ def export_pattern(projected_data):
     return PointPattern(coordinates, window, crs=2180)
 
 
+@pytest.fixture
+def multipart_window_with_hole():
+    """Provide two disjoint components with a hole in the first component."""
+    shell = box(500_000, 5_500_000, 504_000, 5_504_000)
+    hole = box(501_000, 5_501_000, 503_000, 5_503_000)
+    first_component = Polygon(shell.exterior.coords, [hole.exterior.coords])
+    second_component = box(506_000, 5_500_000, 508_000, 5_504_000)
+    return MultiPolygon([first_component, second_component])
+
+
 # PointPattern construction and validation
 
 
@@ -172,6 +182,38 @@ def test_constructor_validates_window(projected_data):
         PointPattern(coordinates, Polygon())
 
 
+def test_constructor_accepts_window_boundaries(multipart_window_with_hole):
+    """Accept points on shell and hole edges and within either component."""
+    coordinates = [
+        [500_000, 5_502_000],
+        [501_000, 5_502_000],
+        [500_500, 5_502_000],
+        [507_000, 5_502_000],
+    ]
+
+    pattern = PointPattern(coordinates, multipart_window_with_hole)
+
+    np.testing.assert_array_equal(pattern.coordinates, coordinates)
+
+
+@pytest.mark.parametrize(
+    "uncovered_point",
+    [
+        pytest.param([499_000, 5_502_000], id="outside"),
+        pytest.param([502_000, 5_502_000], id="hole-interior"),
+        pytest.param([505_000, 5_502_000], id="between-components"),
+    ],
+)
+def test_constructor_rejects_points_outside_window(
+    multipart_window_with_hole, uncovered_point
+):
+    """Reject the pattern when any supplied point falls outside its window."""
+    coordinates = [[500_500, 5_502_000], uncovered_point]
+
+    with pytest.raises(ValueError, match="within or on the boundary"):
+        PointPattern(coordinates, multipart_window_with_hole)
+
+
 def test_from_validated_skips_input_validation(projected_data, monkeypatch):
     """Store validated coordinates, window, and CRS without validating again."""
     coordinates, window = projected_data
@@ -181,6 +223,9 @@ def test_from_validated_skips_input_validation(projected_data, monkeypatch):
         pytest.fail("PointPattern inputs have already been validated")
 
     monkeypatch.setattr(point_pattern, "validate_coordinates", repeat_validation)
+    monkeypatch.setattr(
+        point_pattern, "validate_coordinates_in_window", repeat_validation
+    )
     monkeypatch.setattr(point_pattern, "validate_window", repeat_validation)
     monkeypatch.setattr(point_pattern, "validate_crs", repeat_validation)
 
