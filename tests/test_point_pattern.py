@@ -7,7 +7,7 @@ import numpy as np
 import pointpats
 import pytest
 from pyproj import CRS
-from shapely.geometry import MultiPolygon, Point, Polygon, box
+from shapely.geometry import MultiPolygon, Point, Polygon, box, shape
 
 from planar_point_patterns import PointPattern, point_pattern
 
@@ -538,6 +538,26 @@ def test_to_pointpats_multipart_window_with_hole():
     assert result.window.contains_point((502_700.0, 502_800.0))
     assert not result.window.contains_point((500_500.0, 500_500.0))
     assert not result.window.contains_point((501_500.0, 501_500.0))
+
+
+def test_to_pointpats_round_trips_multipart_holes(multipart_window_with_hole):
+    """Keep holes attached to their own polygon when converting back to Shapely."""
+    first_component, second_shell = multipart_window_with_hole.geoms
+    second_hole = box(506_500, 5_501_000, 507_500, 5_503_000)
+    second_component = Polygon(
+        second_shell.exterior.coords, [second_hole.exterior.coords]
+    )
+    window = MultiPolygon([first_component, second_component])
+    pattern = PointPattern([[500_500, 5_502_000]], window)
+
+    exported_window = pattern.to_pointpats().window
+    recovered_window = shape(exported_window)
+
+    assert exported_window.area == pytest.approx(window.area)
+    assert not exported_window.contains_point((502_000, 5_502_000))
+    assert not exported_window.contains_point((507_000, 5_502_000))
+    assert recovered_window.is_valid
+    assert recovered_window.equals(window)
 
 
 def test_to_pointpats_rejects_island_inside_hole():

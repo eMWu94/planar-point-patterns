@@ -188,6 +188,8 @@ class PointPattern:
 
         Notes
         -----
+        The window's geometry interface preserves each polygon's holes.
+
         The coordinate reference system is not retained because
         pointpats.PointPattern does not provide native CRS support.
         """
@@ -217,9 +219,28 @@ class PointPattern:
 
                 holes.append(list(interior.coords))
 
-        window = pointpats.Window(parts=parts, holes=holes)
+        window = _PointpatsWindow(parts=parts, holes=holes, geometry=self.window)
 
         return pointpats.PointPattern(
             self.to_numpy(copy=True),
             window=window,
         )
+
+
+class _PointpatsWindow(pointpats.Window):
+    """Keep hole ownership in the geometry interface for a PySAL window."""
+
+    def __init__(
+        self,
+        parts: list[list[tuple[float, float]]],
+        holes: list[list[tuple[float, float]]],
+        *,
+        geometry: SupportedWindow,
+    ) -> None:
+        super().__init__(parts, holes=holes)
+        self._source_window = geometry
+
+    @property
+    def __geo_interface__(self) -> dict:
+        """Return the original geometry's polygon and hole structure."""
+        return self._source_window.__geo_interface__
