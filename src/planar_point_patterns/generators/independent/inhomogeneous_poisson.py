@@ -109,6 +109,8 @@ def inhomogeneous_poisson(
         If an input or returned intensity is invalid, an evaluated rate
         exceeds the bound, or the candidate mean is outside NumPy's
         supported Poisson range.
+    RuntimeError
+        If the window sampler reaches its proposal limit without progress.
 
     Notes
     -----

@@ -67,6 +67,8 @@ def homogeneous_poisson(
     ValueError
         If an input is invalid, the expected count is nonfinite, or the
         expected count exceeds NumPy's supported Poisson range.
+    RuntimeError
+        If the window sampler reaches its proposal limit without progress.
     """
     rate = validate_nonnegative_real(intensity, name="intensity")
 

@@ -6,6 +6,8 @@ import numpy as np
 from shapely import intersects_xy
 from shapely.geometry import MultiPolygon, Polygon
 
+_MAX_STALLED_PROPOSALS = 1_000_000
+
 
 def sample_uniform_rectangle(
     bounds: tuple[float, float, float, float],
@@ -69,6 +71,12 @@ def sample_uniform_window(
     numpy.ndarray
         Float64 array of shape (n, 2) containing sampled coordinates.
 
+    Raises
+    ------
+    RuntimeError
+        If consecutive batches accept no points and together reach the
+        proposal limit.
+
     Notes
     -----
     Input parameters are assumed to have been validated by the caller.
@@ -80,6 +88,7 @@ def sample_uniform_window(
 
     bounds = window.bounds
     filled = 0
+    stalled_proposals = 0
 
     while filled < n:
         remaining = n - filled
@@ -95,7 +104,17 @@ def sample_uniform_window(
         accepted = candidates[mask]
         count = len(accepted)
 
+        if count == 0:
+            stalled_proposals += len(candidates)
+            if stalled_proposals >= _MAX_STALLED_PROPOSALS:
+                raise RuntimeError(
+                    f"Window sampling stalled after {stalled_proposals:,} proposals "
+                    f"without an acceptance. {remaining:,} points still needed."
+                )
+            continue
+
         coordinates[filled : filled + count] = accepted
         filled += count
+        stalled_proposals = 0
 
     return coordinates

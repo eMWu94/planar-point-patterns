@@ -167,6 +167,37 @@ def test_sample_uniform_window_accepts_hole_boundary(monkeypatch):
     )
 
 
+def test_sample_uniform_window_raises_when_sampling_stalls(monkeypatch):
+    """Raise after empty batches reach the proposal limit."""
+    window = Polygon([(500_000, 5_500_000), (504_000, 5_500_000), (500_000, 5_504_000)])
+    misses = np.array([[503_000, 5_503_000], [503_500, 5_503_500]])
+    batches = iter((misses, misses))
+    monkeypatch.setattr(_sampling_primitives, "_MAX_STALLED_PROPOSALS", 4)
+    monkeypatch.setattr(
+        _sampling_primitives, "sample_uniform_rectangle", lambda *_: next(batches)
+    )
+
+    with pytest.raises(RuntimeError, match=r"stalled after 4 proposals.*2 points"):
+        sample_uniform_window(window, 2, np.random.default_rng(42))
+
+
+def test_sample_uniform_window_resets_proposal_limit_on_progress(monkeypatch):
+    """Allow separate stretches of rejected proposals around an acceptance."""
+    window = Polygon([(500_000, 5_500_000), (504_000, 5_500_000), (500_000, 5_504_000)])
+    misses = np.array([[503_000, 5_503_000], [503_500, 5_503_500]])
+    interior = np.array([[500_500, 5_500_500], [501_000, 5_501_000]])
+    partial_batch = np.vstack((interior[0], misses[0]))
+    batches = iter((misses, partial_batch, misses[:1], misses[1:], interior[1:]))
+    monkeypatch.setattr(_sampling_primitives, "_MAX_STALLED_PROPOSALS", 4)
+    monkeypatch.setattr(
+        _sampling_primitives, "sample_uniform_rectangle", lambda *_: next(batches)
+    )
+
+    coordinates = sample_uniform_window(window, 2, np.random.default_rng(42))
+
+    np.testing.assert_array_equal(coordinates, interior)
+
+
 def test_sample_uniform_window_empty():
     """Verify that requesting zero points returns an empty coordinate array."""
     window = box(0, 0, 10, 10)

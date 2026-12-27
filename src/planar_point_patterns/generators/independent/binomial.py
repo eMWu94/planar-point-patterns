@@ -76,6 +76,8 @@ def binomial(
         If an input has an unsupported type.
     ValueError
         If n is negative or a supplied window, CRS, or seed is invalid.
+    RuntimeError
+        If the window sampler reaches its proposal limit without progress.
     """
     if isinstance(n, (bool, np.bool_)):
         raise TypeError("n must not be a boolean.")
