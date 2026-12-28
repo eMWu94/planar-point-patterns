@@ -151,6 +151,11 @@ def validate_crs(crs: CRSInput = None) -> CRS | None:
     ValueError
         If crs is invalid or does not represent a supported
         two-dimensional Cartesian coordinate reference system.
+
+    Notes
+    -----
+    For a bound CRS, validate the source coordinate system and retain
+    the binding in the returned CRS.
     """
     if crs is None:
         return None
@@ -169,17 +174,20 @@ def validate_crs(crs: CRSInput = None) -> CRS | None:
     except CRSError as exc:
         raise ValueError("Invalid coordinate reference system.") from exc
 
-    if not (normalized.is_projected or normalized.is_engineering):
+    spatial_crs = normalized.source_crs if normalized.is_bound else normalized
+    if spatial_crs is None or not (
+        spatial_crs.is_projected or spatial_crs.is_engineering
+    ):
         raise ValueError(
             "crs must be a projected or engineering coordinate reference system."
         )
 
-    coordinate_system = normalized.coordinate_system
+    coordinate_system = spatial_crs.coordinate_system
 
     if (
         coordinate_system is None
         or coordinate_system.name.lower() != "cartesian"
-        or len(normalized.axis_info) != 2
+        or len(spatial_crs.axis_info) != 2
     ):
         raise ValueError("crs must have a two-dimensional Cartesian coordinate system.")
 

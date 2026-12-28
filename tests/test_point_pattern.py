@@ -269,6 +269,24 @@ def test_pattern_crs_normalization(projected_data, crs):
     np.testing.assert_array_equal(pattern.coordinates, coordinates)
 
 
+def test_pattern_retains_projected_bound_crs(projected_data):
+    """Preserve the datum transformation of a projected bound CRS."""
+    coordinates, window = projected_data
+    definition = (
+        "+proj=tmerc +lat_0=0 +lon_0=15 +k=1 +ellps=bessel "
+        "+units=m +type=crs +towgs84=100,200,300"
+    )
+    expected_crs = CRS.from_user_input(definition)
+
+    pattern = PointPattern(coordinates, window, crs=definition)
+
+    assert pattern.crs.is_bound
+    assert pattern.crs == expected_crs
+    assert pattern.to_geodataframe().crs == expected_crs
+    assert pattern.window is window
+    np.testing.assert_array_equal(pattern.coordinates, coordinates)
+
+
 def test_pattern_crs_none(projected_data):
     """Verify that None is accepted as an explicit CRS input."""
     coordinates, window = projected_data
@@ -293,12 +311,14 @@ def test_pattern_crs_cannot_be_reassigned(projected_data):
         "EPSG:4978",
         "EPSG:5703",
         "EPSG:7405",
+        "+proj=longlat +ellps=bessel +type=crs +towgs84=100,200,300",
     ],
     ids=[
         "geographic",
         "geocentric",
         "vertical",
         "compound",
+        "bound-geographic",
     ],
 )
 def test_pattern_unsupported_crs(projected_data, crs):
