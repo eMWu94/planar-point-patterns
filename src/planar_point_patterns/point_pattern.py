@@ -8,7 +8,7 @@ from typing import Self
 import geopandas as gpd
 import numpy as np
 import pointpats
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import NDArray
 from pyproj import CRS
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
@@ -32,9 +32,11 @@ class PointPattern:
 
     Parameters
     ----------
-    coordinates : array-like
-        Point coordinates of shape (n, 2). Each point must lie in the
-        window or on its exterior or hole boundaries.
+    coordinates : numpy.ndarray, list, or None
+        Unmasked numeric array of shape (n, 2) or a list of two-item
+        lists or tuples. Coordinates must be finite real numbers. Each
+        point must lie in the window or on its exterior or hole boundaries.
+        Pass None or an array of shape (0, 2) for an empty pattern.
     window : Polygon or MultiPolygon
         Planar observation window.
     crs : CRSInput, optional
@@ -66,7 +68,7 @@ class PointPattern:
 
     def __init__(
         self,
-        coordinates: ArrayLike,
+        coordinates: np.ndarray | list | None,
         window: BaseGeometry,
         *,
         crs: CRSInput = None,
@@ -74,6 +76,10 @@ class PointPattern:
         """Initialize a point pattern from user-provided data."""
         validated_crs = validate_crs(crs)
         validated_window = validate_window(window)
+
+        if coordinates is None:
+            coordinates = np.empty((0, 2), dtype=np.float64)
+
         validated_coordinates = validate_coordinates(coordinates)
         validate_coordinates_in_window(validated_coordinates, validated_window)
 

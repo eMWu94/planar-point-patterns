@@ -123,12 +123,17 @@ def test_multipart_window_is_supported():
     np.testing.assert_array_equal(pattern.coordinates, coordinates)
 
 
-def test_empty_pattern(projected_data):
+@pytest.mark.parametrize(
+    "coordinates",
+    [pytest.param(np.empty((0, 2)), id="empty-array"), pytest.param(None, id="none")],
+)
+def test_empty_pattern(projected_data, coordinates):
     """Allow zero points while preserving the (0, 2) coordinate shape."""
     _, window = projected_data
-    pattern = PointPattern(np.empty((0, 2)), window)
+    pattern = PointPattern(coordinates, window)
 
     assert len(pattern) == 0
+    assert pattern.window is window
     assert pattern.coordinates.shape == (0, 2)
     assert pattern.coordinates.dtype == np.float64
 
@@ -172,6 +177,23 @@ def test_constructor_validates_coordinates(projected_data):
 
     with pytest.raises(ValueError, match="shape"):
         PointPattern(coordinates, window)
+
+
+def test_constructor_rejects_masked_coordinate_rows(projected_data):
+    """Reject a masked row whose underlying point is inside the window."""
+    coordinates, window = projected_data
+    row = np.ma.array(coordinates[0], mask=[False, True])
+
+    with pytest.raises(ValueError, match="masked"):
+        PointPattern([row], window)
+
+
+def test_constructor_rejects_none_in_coordinate_row(projected_data):
+    """Reject None within a point even though it can describe an empty pattern."""
+    _, window = projected_data
+
+    with pytest.raises(ValueError, match="missing"):
+        PointPattern([(500_200, None)], window)
 
 
 def test_constructor_validates_window(projected_data):

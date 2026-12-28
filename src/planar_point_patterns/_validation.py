@@ -3,7 +3,7 @@
 from math import isfinite
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import NDArray
 from pyproj import CRS
 from pyproj.exceptions import CRSError
 from shapely import (
@@ -72,19 +72,19 @@ def validate_window(window: BaseGeometry) -> SupportedWindow:
     return window
 
 
-def validate_coordinates(coordinates: ArrayLike) -> NDArray[np.float64]:
+def validate_coordinates(coordinates: np.ndarray | list) -> NDArray[np.float64]:
     """Validate and normalize planar point coordinates.
 
-    Require an array of shape ``(n, 2)`` with a signed integer, unsigned
-    integer, or floating-point dtype. Reject masked values and require all
-    coordinates to be finite after conversion to ``float64``. Shape
-    ``(0, 2)`` is valid for an empty pattern.
+    Require complete coordinates of shape ``(n, 2)``. Array dtypes must
+    be signed integer, unsigned integer, or floating-point. All coordinates
+    must be finite after conversion to ``float64``. An array of shape
+    ``(0, 2)`` represents an empty pattern.
 
     Parameters
     ----------
-    coordinates : ArrayLike
-        Point locations supplied as a NumPy array or a sequence of x/y pairs,
-        for example ``[(1.0, 2.0), (3.0, 4.0)]``. Each row represents one point.
+    coordinates : numpy.ndarray or list
+        Unmasked NumPy array or list of two-item lists or tuples giving x/y
+        coordinates.
 
     Returns
     -------
@@ -92,13 +92,16 @@ def validate_coordinates(coordinates: ArrayLike) -> NDArray[np.float64]:
         A ``float64`` array of shape ``(n, 2)``. The returned array may share
         memory with the input.
     """
-    if np.ma.is_masked(coordinates):
+    if isinstance(coordinates, np.ma.MaskedArray):
         raise ValueError("coordinates must not contain masked values")
-    try:
-        array = np.asarray(coordinates)
-    except ValueError as error:
-        raise ValueError("coordinates must have shape (n, 2)") from error
+    if isinstance(coordinates, list):
+        _validate_coordinate_rows(coordinates)
+    elif not isinstance(coordinates, np.ndarray):
+        raise TypeError(
+            "coordinates must be a NumPy array or a list of coordinate pairs"
+        )
 
+    array = np.asarray(coordinates)
     if array.ndim != 2 or array.shape[1] != 2:
         raise ValueError("coordinates must have shape (n, 2)")
     if array.dtype.kind not in {"i", "u", "f"}:
@@ -108,6 +111,29 @@ def validate_coordinates(coordinates: ArrayLike) -> NDArray[np.float64]:
     if not np.isfinite(array).all():
         raise ValueError("coordinates must be finite in float64")
     return array
+
+
+def _validate_coordinate_rows(coordinates: list) -> None:
+    """Validate list rows and their values before conversion to an array."""
+    for row in coordinates:
+        if isinstance(row, np.ma.MaskedArray):
+            raise ValueError("coordinates must not contain masked values")
+        if not isinstance(row, (list, tuple)) or len(row) != 2:
+            raise ValueError(
+                "coordinates must have shape (n, 2) with list or tuple rows"
+            )
+
+        for value in row:
+            if value is None or isinstance(value, np.ma.MaskedArray):
+                raise ValueError(
+                    "coordinates must not contain missing or masked values"
+                )
+            if isinstance(value, (bool, np.bool_, np.timedelta64)) or not isinstance(
+                value, (int, float, np.integer, np.floating)
+            ):
+                raise TypeError(
+                    "coordinates must be real integers or floating-point values"
+                )
 
 
 def validate_coordinates_in_window(

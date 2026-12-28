@@ -16,9 +16,17 @@ from planar_point_patterns._validation import validate_coordinates, validate_win
 # Coordinate validation
 
 
-def test_validate_coordinates_converts_to_float64():
-    """Convert integer x/y pairs to float64 while preserving their values."""
-    coordinates = validate_coordinates([[1, 2], [3, 4]])
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param([[1, 2], [3, 4]], id="list-rows"),
+        pytest.param([(1, 2), (3, 4)], id="tuple-rows"),
+        pytest.param(np.array([[1, 2], [3, 4]]), id="numeric-array"),
+    ],
+)
+def test_validate_coordinates_converts_to_float64(values):
+    """Convert supported pairs to float64 while preserving their values."""
+    coordinates = validate_coordinates(values)
     assert coordinates.dtype == np.float64
     np.testing.assert_array_equal(coordinates, [[1.0, 2.0], [3.0, 4.0]])
 
@@ -26,13 +34,33 @@ def test_validate_coordinates_converts_to_float64():
 @pytest.mark.parametrize(
     ("coordinates", "error", "message"),
     [
+        pytest.param([], ValueError, "shape", id="empty-list"),
         ([[1, 2], [3]], ValueError, "shape"),
         ([[1, 2, 3]], ValueError, "shape"),
+        pytest.param(((1, 2),), TypeError, "NumPy array or a list", id="tuple-input"),
+        pytest.param(
+            [np.array([1, 2])], ValueError, "list or tuple rows", id="array-row"
+        ),
         (np.array([[1 + 2j, 3 + 4j]]), TypeError, "integers or floating-point values"),
         ([["1", "2"]], TypeError, "integers or floating-point values"),
         ([[True, False]], TypeError, "integers or floating-point values"),
+        pytest.param(
+            [[True, 2]], TypeError, "integers or floating-point", id="mixed-bool"
+        ),
         ([[np.inf, 2]], ValueError, "finite"),
+        pytest.param(np.array([[np.nan, 2]]), ValueError, "finite", id="nan-array"),
+        pytest.param([[None, 2]], ValueError, "missing", id="missing-coordinate"),
         (np.ma.array([[1, 2]], mask=[[False, True]]), ValueError, "masked"),
+        pytest.param(
+            np.ma.array([[1, 2]], mask=False), ValueError, "masked", id="all-false-mask"
+        ),
+        pytest.param(
+            [np.ma.array([1, 2], mask=[False, True])],
+            ValueError,
+            "masked",
+            id="masked-row",
+        ),
+        pytest.param([[1, np.ma.masked]], ValueError, "masked", id="masked-coordinate"),
     ],
 )
 def test_validate_coordinates_rejects_invalid_input(coordinates, error, message):
