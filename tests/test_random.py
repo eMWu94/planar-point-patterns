@@ -100,6 +100,7 @@ def test_normalize_rng_boolean(value):
     [
         42.0,
         np.float64(42.0),
+        np.timedelta64(42, "ns"),
         "42",
         [42],
         (42,),

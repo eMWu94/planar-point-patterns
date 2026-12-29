@@ -148,7 +148,7 @@ def test_binomial_boolean_count(n):
         binomial(window, n, rng=42)
 
 
-@pytest.mark.parametrize("n", [10.0, "10", None, [10]])
+@pytest.mark.parametrize("n", [10.0, "10", None, [10], np.timedelta64(3, "ns")])
 def test_binomial_invalid_count_type(n):
     """Verify that unsupported point-count types raise TypeError."""
     window = box(0, 0, 10, 10)

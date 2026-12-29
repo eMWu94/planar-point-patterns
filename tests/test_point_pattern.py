@@ -367,6 +367,7 @@ def test_pattern_invalid_crs(projected_data, crs):
         False,
         np.bool_(True),
         2180.0,
+        np.timedelta64(2180, "ns"),
         [2180],
     ],
 )

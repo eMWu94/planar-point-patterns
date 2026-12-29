@@ -189,7 +189,9 @@ def validate_crs(crs: CRSInput = None) -> CRS | None:
     if isinstance(crs, (bool, np.bool_)):
         raise TypeError("crs must not be a boolean.")
 
-    if not isinstance(crs, (CRS, str, int, np.integer)):
+    if isinstance(crs, np.timedelta64) or not isinstance(
+        crs, (CRS, str, int, np.integer)
+    ):
         raise TypeError("crs must be None, a string, an integer, or a pyproj CRS.")
 
     if isinstance(crs, np.integer):

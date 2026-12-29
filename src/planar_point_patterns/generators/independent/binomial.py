@@ -82,7 +82,7 @@ def binomial(
     if isinstance(n, (bool, np.bool_)):
         raise TypeError("n must not be a boolean.")
 
-    if not isinstance(n, (int, np.integer)):
+    if isinstance(n, np.timedelta64) or not isinstance(n, (int, np.integer)):
         raise TypeError("n must be an integer.")
 
     if n < 0:

@@ -42,7 +42,7 @@ def normalize_rng(rng: RNGInput = None) -> np.random.Generator:
     if isinstance(rng, (bool, np.bool_)):
         raise TypeError("rng must not be a boolean.")
 
-    if not isinstance(rng, (int, np.integer)):
+    if isinstance(rng, np.timedelta64) or not isinstance(rng, (int, np.integer)):
         raise TypeError("rng must be None, an integer, or a NumPy Generator.")
 
     if rng < 0:
