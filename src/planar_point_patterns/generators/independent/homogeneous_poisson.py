@@ -11,9 +11,11 @@ from shapely.geometry import MultiPolygon, Polygon
 from ..._random import RNGInput, normalize_rng
 from ..._validation import (
     CRSInput,
+    SamplingStrategy,
     validate_coordinates,
     validate_crs,
     validate_nonnegative_real,
+    validate_sampling_strategy,
     validate_window,
 )
 from ...point_pattern import PointPattern
@@ -24,10 +26,12 @@ def _homogeneous_poisson(
     window: Polygon | MultiPolygon,
     mean_count: float,
     rng: np.random.Generator,
+    *,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> NDArray[np.float64]:
     """Draw a Poisson count and sample that many points uniformly in the window."""
     n = rng.poisson(mean_count)
-    return sample_uniform_window(window, n, rng)
+    return sample_uniform_window(window, n, rng, sampling_strategy=sampling_strategy)
 
 
 def homogeneous_poisson(
@@ -36,6 +40,7 @@ def homogeneous_poisson(
     *,
     crs: CRSInput = None,
     rng: RNGInput = None,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> PointPattern:
     """Generate a realization of a homogeneous Poisson point process.
 
@@ -54,6 +59,10 @@ def homogeneous_poisson(
         window and generated coordinates.
     rng : RNGInput, optional
         Random-number configuration.
+    sampling_strategy : {"auto", "single_bbox", "component_bboxes"}, optional
+        For multipart windows, choose by estimated acceptance rate, use one
+        box for the entire window, or use one box per polygon, respectively.
+        A single polygon always uses its own bounding box.
 
     Returns
     -------
@@ -72,6 +81,7 @@ def homogeneous_poisson(
     """
     rate = validate_nonnegative_real(intensity, name="intensity")
 
+    validate_sampling_strategy(sampling_strategy)
     validated_crs = validate_crs(crs)
     validated_window = validate_window(window)
     mean_count = rate * validated_window.area
@@ -79,7 +89,9 @@ def homogeneous_poisson(
         raise ValueError("intensity * window.area must be finite.")
 
     generator = normalize_rng(rng)
-    coordinates = _homogeneous_poisson(validated_window, mean_count, generator)
+    coordinates = _homogeneous_poisson(
+        validated_window, mean_count, generator, sampling_strategy=sampling_strategy
+    )
     validated_coordinates = validate_coordinates(coordinates)
     return PointPattern._from_validated(
         validated_coordinates,

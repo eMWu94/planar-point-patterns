@@ -12,6 +12,10 @@ from shapely.geometry import MultiPolygon, box
 
 from planar_point_patterns.generators import binomial, homogeneous_poisson
 
+pytestmark = pytest.mark.parametrize(
+    "sampling_strategy", ["auto", "single_bbox", "component_bboxes"]
+)
+
 
 @pytest.fixture
 def multipart_window() -> MultiPolygon:
@@ -45,7 +49,7 @@ def _assert_count_cdf(
     [(100, 1_000, 42)],
 )
 def test_binomial_multipart_count_distributions(
-    multipart_window, n_points, n_runs, seed
+    multipart_window, n_points, n_runs, seed, sampling_strategy
 ):
     """Check the fixed total and the allocation across both polygons."""
     first, second = multipart_window.geoms
@@ -53,7 +57,9 @@ def test_binomial_multipart_count_distributions(
     counts = np.empty((n_runs, 2), dtype=np.int64)
 
     for row in counts:
-        pattern = binomial(multipart_window, n_points, rng=rng)
+        pattern = binomial(
+            multipart_window, n_points, rng=rng, sampling_strategy=sampling_strategy
+        )
         coordinates = pattern.coordinates
         row[0] = np.count_nonzero(intersects_xy(first, coordinates))
         row[1] = np.count_nonzero(intersects_xy(second, coordinates))
@@ -72,7 +78,7 @@ def test_binomial_multipart_count_distributions(
     [(100.0, 1_000, 42)],
 )
 def test_homogeneous_poisson_multipart_count_distributions(
-    multipart_window, expected_total, n_runs, seed
+    multipart_window, expected_total, n_runs, seed, sampling_strategy
 ):
     """Check the total and component Poisson count distributions."""
     first, second = multipart_window.geoms
@@ -81,7 +87,9 @@ def test_homogeneous_poisson_multipart_count_distributions(
     counts = np.empty((n_runs, 2), dtype=np.int64)
 
     for row in counts:
-        pattern = homogeneous_poisson(multipart_window, intensity, rng=rng)
+        pattern = homogeneous_poisson(
+            multipart_window, intensity, rng=rng, sampling_strategy=sampling_strategy
+        )
         coordinates = pattern.coordinates
         row[0] = np.count_nonzero(intersects_xy(first, coordinates))
         row[1] = np.count_nonzero(intersects_xy(second, coordinates))

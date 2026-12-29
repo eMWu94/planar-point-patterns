@@ -219,8 +219,11 @@ def test_sample_uniform_window_empty():
     assert coordinates.dtype == np.float64
 
 
-def test_sample_uniform_window_reproducibility():
-    """Verify reproducibility of rejection sampling within a polygon."""
+@pytest.mark.parametrize(
+    "sampling_strategy", ["auto", "single_bbox", "component_bboxes"]
+)
+def test_sample_uniform_window_reproducibility(sampling_strategy):
+    """Use the same seeded sample for a single polygon under every strategy."""
     window = Polygon(
         [
             (0, 0),
@@ -230,7 +233,9 @@ def test_sample_uniform_window_reproducibility():
     )
 
     coordinates_1 = sample_uniform_window(window, 100, np.random.default_rng(42))
-    coordinates_2 = sample_uniform_window(window, 100, np.random.default_rng(42))
+    coordinates_2 = sample_uniform_window(
+        window, 100, np.random.default_rng(42), sampling_strategy=sampling_strategy
+    )
 
     np.testing.assert_array_equal(coordinates_1, coordinates_2)
 

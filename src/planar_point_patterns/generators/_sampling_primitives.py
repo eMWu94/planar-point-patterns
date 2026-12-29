@@ -6,6 +6,8 @@ import numpy as np
 from shapely import intersects_xy
 from shapely.geometry import MultiPolygon, Polygon
 
+from .._validation import SamplingStrategy
+
 _MAX_STALLED_PROPOSALS = 1_000_000
 
 
@@ -49,15 +51,16 @@ def sample_uniform_window(
     window: Polygon | MultiPolygon,
     n: int,
     rng: np.random.Generator,
+    *,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> np.ndarray:
     """
     Sample independent, uniformly distributed points within a window.
 
     Points are generated using axis-aligned bounding-box rejection sampling.
-    For a multipart window, component boxes are used when they give a higher
-    ratio of window area to total box area. Each requested point is then
-    assigned to a component with probability proportional to its area.
-    Candidates on exterior and hole boundaries are accepted.
+    When using component boxes, each requested point is assigned to a
+    component with probability proportional to its area. Candidates on
+    exterior and hole boundaries are accepted.
 
     Parameters
     ----------
@@ -67,6 +70,10 @@ def sample_uniform_window(
         Number of points to generate.
     rng : numpy.random.Generator
         Initialized random-number generator.
+    sampling_strategy : {"auto", "single_bbox", "component_bboxes"}, optional
+        For multipart windows, choose by estimated acceptance rate, use one
+        box for the entire window, or use one box per polygon, respectively.
+        A single polygon always uses its own bounding box.
 
     Returns
     -------
@@ -86,7 +93,10 @@ def sample_uniform_window(
     if n == 0:
         return np.empty((0, 2), dtype=np.float64)
 
-    if isinstance(window, MultiPolygon) and _use_component_boxes(window):
+    if isinstance(window, MultiPolygon) and (
+        sampling_strategy == "component_bboxes"
+        or (sampling_strategy == "auto" and _use_component_boxes(window))
+    ):
         return _sample_uniform_components(window, n, rng)
 
     return _sample_uniform_in_box(window, n, rng)

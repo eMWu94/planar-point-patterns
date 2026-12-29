@@ -1,6 +1,7 @@
 """Shared validation for generators and point-pattern results."""
 
 from math import isfinite
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -18,6 +19,17 @@ from shapely.geometry.base import BaseGeometry
 type SupportedWindow = Polygon | MultiPolygon
 type CRSInput = CRS | str | int | np.integer | None
 type RealScalar = float | int | np.floating | np.integer
+type SamplingStrategy = Literal["auto", "single_bbox", "component_bboxes"]
+
+
+def validate_sampling_strategy(sampling_strategy: SamplingStrategy) -> None:
+    """Check that the requested sampling strategy is supported."""
+    if not isinstance(sampling_strategy, str):
+        raise TypeError("sampling_strategy must be a string.")
+    if sampling_strategy not in ("auto", "single_bbox", "component_bboxes"):
+        raise ValueError(
+            "sampling_strategy must be 'auto', 'single_bbox', or 'component_bboxes'."
+        )
 
 
 def validate_nonnegative_real(value: RealScalar, *, name: str) -> float:

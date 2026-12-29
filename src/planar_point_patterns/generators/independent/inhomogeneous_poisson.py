@@ -13,9 +13,11 @@ from ..._random import RNGInput, normalize_rng
 from ..._validation import (
     CRSInput,
     RealScalar,
+    SamplingStrategy,
     validate_coordinates,
     validate_crs,
     validate_nonnegative_real,
+    validate_sampling_strategy,
     validate_window,
 )
 from ...point_pattern import PointPattern
@@ -32,9 +34,13 @@ def _inhomogeneous_poisson(
     max_intensity: float,
     mean_count: float,
     rng: np.random.Generator,
+    *,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> NDArray[np.float64]:
     """Independently thin homogeneous Poisson candidates by local intensity."""
-    candidates = _homogeneous_poisson(window, mean_count, rng)
+    candidates = _homogeneous_poisson(
+        window, mean_count, rng, sampling_strategy=sampling_strategy
+    )
     if len(candidates) == 0:
         return candidates
 
@@ -74,6 +80,7 @@ def inhomogeneous_poisson(
     max_intensity: RealScalar,
     crs: CRSInput = None,
     rng: RNGInput = None,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> PointPattern:
     """Generate an inhomogeneous Poisson point pattern by thinning.
 
@@ -95,6 +102,10 @@ def inhomogeneous_poisson(
         window and generated coordinates.
     rng : RNGInput, optional
         Random-number configuration.
+    sampling_strategy : {"auto", "single_bbox", "component_bboxes"}, optional
+        For uniform candidates in multipart windows, choose by estimated
+        acceptance rate, use one box for the entire window, or use one box
+        per polygon, respectively. A single polygon uses its own bounding box.
 
     Returns
     -------
@@ -120,6 +131,7 @@ def inhomogeneous_poisson(
     if not callable(intensity):
         raise TypeError("intensity must be callable.")
     maximum = validate_nonnegative_real(max_intensity, name="max_intensity")
+    validate_sampling_strategy(sampling_strategy)
     validated_crs = validate_crs(crs)
     validated_window = validate_window(window)
     mean_count = maximum * validated_window.area
@@ -128,7 +140,12 @@ def inhomogeneous_poisson(
 
     generator = normalize_rng(rng)
     coordinates = _inhomogeneous_poisson(
-        validated_window, intensity, maximum, mean_count, generator
+        validated_window,
+        intensity,
+        maximum,
+        mean_count,
+        generator,
+        sampling_strategy=sampling_strategy,
     )
     validated_coordinates = validate_coordinates(coordinates)
     return PointPattern._from_validated(

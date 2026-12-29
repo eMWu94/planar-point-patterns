@@ -6,7 +6,14 @@ import numpy as np
 from shapely.geometry import MultiPolygon, Polygon
 
 from ..._random import RNGInput, normalize_rng
-from ..._validation import CRSInput, validate_coordinates, validate_crs, validate_window
+from ..._validation import (
+    CRSInput,
+    SamplingStrategy,
+    validate_coordinates,
+    validate_crs,
+    validate_sampling_strategy,
+    validate_window,
+)
 from ...point_pattern import PointPattern
 from .._sampling_primitives import sample_uniform_window
 
@@ -15,6 +22,8 @@ def _binomial(
     window: Polygon | MultiPolygon,
     n: int,
     rng: np.random.Generator,
+    *,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> np.ndarray:
     """
     Simulate a uniform binomial point process.
@@ -27,6 +36,8 @@ def _binomial(
         Number of points in the realization.
     rng : numpy.random.Generator
         Initialized random-number generator.
+    sampling_strategy : SamplingStrategy, optional
+        Strategy used to sample uniform points in the window.
 
     Returns
     -------
@@ -37,7 +48,7 @@ def _binomial(
     -----
     Input parameters are assumed to have been validated by the caller.
     """
-    return sample_uniform_window(window, n, rng)
+    return sample_uniform_window(window, n, rng, sampling_strategy=sampling_strategy)
 
 
 def binomial(
@@ -46,6 +57,7 @@ def binomial(
     *,
     crs: CRSInput = None,
     rng: RNGInput = None,
+    sampling_strategy: SamplingStrategy = "auto",
 ) -> PointPattern:
     """
     Generate a realization of a uniform binomial point process.
@@ -64,6 +76,10 @@ def binomial(
         the window and generated coordinates.
     rng : RNGInput, optional
         Random-number configuration.
+    sampling_strategy : {"auto", "single_bbox", "component_bboxes"}, optional
+        For multipart windows, choose by estimated acceptance rate, use one
+        box for the entire window, or use one box per polygon, respectively.
+        A single polygon always uses its own bounding box.
 
     Returns
     -------
@@ -75,7 +91,7 @@ def binomial(
     TypeError
         If an input has an unsupported type.
     ValueError
-        If n is negative or a supplied window, CRS, or seed is invalid.
+        If n is negative or a supplied window, CRS, seed, or strategy is invalid.
     RuntimeError
         If the window sampler reaches its proposal limit without progress.
     """
@@ -88,11 +104,14 @@ def binomial(
     if n < 0:
         raise ValueError("n must be non-negative.")
 
+    validate_sampling_strategy(sampling_strategy)
     validated_crs = validate_crs(crs)
     validated_window = validate_window(window)
     generator = normalize_rng(rng)
 
-    coordinates = _binomial(validated_window, int(n), generator)
+    coordinates = _binomial(
+        validated_window, int(n), generator, sampling_strategy=sampling_strategy
+    )
     validated_coordinates = validate_coordinates(coordinates)
 
     return PointPattern._from_validated(
