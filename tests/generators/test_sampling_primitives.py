@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from shapely import intersects_xy
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
 from planar_point_patterns.generators import _sampling_primitives
@@ -147,10 +148,19 @@ def test_sample_uniform_window_accepts_narrow_rectangle_edges(monkeypatch):
 
 def test_sample_uniform_window_accepts_hole_boundary(monkeypatch):
     """Keep shell and hole edges while rejecting exterior and hole interiors."""
-    shell = box(500_000, 5_500_000, 504_000, 5_504_000)
+    shell = Polygon(
+        [
+            (500_000, 5_500_000),
+            (507_000, 5_500_000),
+            (507_000, 5_501_000),
+            (504_000, 5_501_000),
+            (504_000, 5_504_000),
+            (500_000, 5_504_000),
+        ]
+    )
     hole = box(501_000, 5_501_000, 503_000, 5_503_000)
     polygon_with_hole = Polygon(shell.exterior.coords, [hole.exterior.coords])
-    second_component = box(506_000, 5_500_000, 507_000, 5_504_000)
+    second_component = box(506_000, 5_501_500, 507_000, 5_504_000)
     window = MultiPolygon([polygon_with_hole, second_component])
     boundary_points = np.array([[500_000, 5_502_000], [501_000, 5_502_000]])
     rejected_points = np.array([[502_000, 5_502_000], [505_000, 5_502_000]])
@@ -254,3 +264,50 @@ def test_sample_uniform_window_component_proportions():
     observed_proportion = count_1 / len(coordinates)
 
     assert observed_proportion == pytest.approx(expected_proportion, abs=0.02)
+
+
+def test_use_component_boxes_counts_overlapping_box_area_separately():
+    """Choose the single box when overlapping boxes have a larger summed area."""
+    first = Polygon([(500_000, 5_500_000), (503_000, 5_500_000), (500_000, 5_503_000)])
+    second = Polygon([(504_000, 5_504_000), (501_000, 5_504_000), (504_000, 5_501_000)])
+    window = MultiPolygon([first, second])
+
+    assert not _sampling_primitives._use_component_boxes(window)
+
+
+def test_use_component_boxes_prefers_single_box_on_tie():
+    """Choose the single box when the two estimated acceptance rates match."""
+    first = Polygon([(500_000, 5_500_000), (501_000, 5_500_000), (500_000, 5_501_000)])
+    second = Polygon([(501_000, 5_501_000), (502_000, 5_500_000), (502_000, 5_501_000)])
+    window = MultiPolygon([first, second])
+
+    assert not _sampling_primitives._use_component_boxes(window)
+
+
+def test_sample_uniform_window_preserves_component_assignments(monkeypatch):
+    """Use net polygon areas for row assignments and sample in each assigned box."""
+    shell = box(500_000, 5_500_000, 502_000, 5_502_000)
+    hole = box(500_500, 5_500_500, 501_500, 5_501_500)
+    first = Polygon(shell.exterior.coords, [hole.exterior.coords])
+    second = box(1_000_000, 6_000_000, 1_001_000, 6_001_000)
+    window = MultiPolygon([first, second])
+    component_bounds = {first.bounds, second.bounds}
+    n = 64
+    reference = np.random.default_rng(42)
+    expected_assignments = reference.choice(2, size=n, p=[0.75, 0.25])
+
+    def draw_from_component(bounds, count, rng):
+        assert bounds in component_bounds
+        return sample_uniform_rectangle(bounds, count, rng)
+
+    monkeypatch.setattr(
+        _sampling_primitives, "sample_uniform_rectangle", draw_from_component
+    )
+    coordinates = sample_uniform_window(window, n, np.random.default_rng(42))
+
+    np.testing.assert_array_equal(
+        intersects_xy(first, coordinates), expected_assignments == 0
+    )
+    np.testing.assert_array_equal(
+        intersects_xy(second, coordinates), expected_assignments == 1
+    )

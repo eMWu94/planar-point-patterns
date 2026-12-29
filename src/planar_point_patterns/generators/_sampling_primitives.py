@@ -53,9 +53,11 @@ def sample_uniform_window(
     """
     Sample independent, uniformly distributed points within a window.
 
-    Points are generated using rejection sampling within the
-    axis-aligned bounding box of the entire window. Candidates on
-    exterior and hole boundaries are accepted.
+    Points are generated using axis-aligned bounding-box rejection sampling.
+    For a multipart window, component boxes are used when they give a higher
+    ratio of window area to total box area. Each requested point is then
+    assigned to a component with probability proportional to its area.
+    Candidates on exterior and hole boundaries are accepted.
 
     Parameters
     ----------
@@ -81,11 +83,64 @@ def sample_uniform_window(
     -----
     Input parameters are assumed to have been validated by the caller.
     """
+    if n == 0:
+        return np.empty((0, 2), dtype=np.float64)
+
+    if isinstance(window, MultiPolygon) and _use_component_boxes(window):
+        return _sample_uniform_components(window, n, rng)
+
+    return _sample_uniform_in_box(window, n, rng)
+
+
+def _bbox_area(bounds: tuple[float, float, float, float]) -> float:
+    """Return the area of an axis-aligned bounding box."""
+    min_x, min_y, max_x, max_y = bounds
+    return (max_x - min_x) * (max_y - min_y)
+
+
+def _use_component_boxes(window: MultiPolygon) -> bool:
+    """Choose component boxes when they have a higher estimated acceptance rate."""
+    polygon_area = window.area
+    single_box_area = _bbox_area(window.bounds)
+    component_boxes_area = sum(_bbox_area(polygon.bounds) for polygon in window.geoms)
+
+    single_efficiency = polygon_area / single_box_area
+    component_efficiency = polygon_area / component_boxes_area
+    return component_efficiency > single_efficiency
+
+
+def _sample_uniform_components(
+    window: MultiPolygon,
+    n: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Assign output rows by polygon area and sample within each assigned polygon."""
+    polygons = list(window.geoms)
+    areas = np.array([polygon.area for polygon in polygons], dtype=np.float64)
+    assignments = rng.choice(len(polygons), size=n, p=areas / areas.sum())
+
+    rows_by_polygon = np.argsort(assignments, kind="stable")
+    counts = np.bincount(assignments, minlength=len(polygons))
     coordinates = np.empty((n, 2), dtype=np.float64)
 
-    if n == 0:
-        return coordinates
+    start = 0
+    for polygon, count in zip(polygons, counts, strict=True):
+        end = start + count
+        if count:
+            rows = rows_by_polygon[start:end]
+            coordinates[rows] = _sample_uniform_in_box(polygon, int(count), rng)
+        start = end
 
+    return coordinates
+
+
+def _sample_uniform_in_box(
+    window: Polygon | MultiPolygon,
+    n: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Draw candidates from one bounding box until n points are accepted."""
+    coordinates = np.empty((n, 2), dtype=np.float64)
     bounds = window.bounds
     filled = 0
     stalled_proposals = 0
